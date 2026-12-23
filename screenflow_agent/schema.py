@@ -24,11 +24,18 @@ buildInAnimationProperties buildOutAnimationDurationSeconds buildOutAnimationEna
 buildOutAnimationName buildOutAnimationProperties cornerRound innerMarginLeft innerMarginTop
 margin textString useBackground wrappingMode""".split()
 
+VIDEO_ACTION = """duration interpolation order startTime templateIdentifier alpha blurSize
+brightness contentSizeAsString contentsRectData contrast dropShadow enableVideoMotionEffect
+lockDurationToMotionDuration positionX positionY positionZ reflection reflectionOffset rotationX
+rotationY rotationZ roundedCornerAmount saturation scaleX scaleY shadowAngle shadowColor
+shadowOffset shadowOpacity videoMotionEffect videoMotionEffectProperties""".split()
+
 # entity: (fields, blanks)
 ENTITIES = {
     "MediaSource": (MEDIA_SOURCE, 6),
     "MediaClip": (MEDIA_CLIP, 12),
     "TextClip": (TEXT_CLIP, 15),
+    "VideoAction": (VIDEO_ACTION, 4),
     "Track": ("audioEnabled videoEnabled zorder".split(), 1),
     "AudioChannelsMix": ([], 3),
     "AudioChannelMix": ("gain hidden pan".split(), 3),

@@ -15,14 +15,17 @@ def _plan(path):
 
 
 def _rows(rows, fps):
-    for track, start, length, name in sorted(rows):
+    for track, start, length, name, zooms in sorted(rows):
         name = name.replace("\n", " / ")
         print(f"  track {track}  {timecode.show(start, fps):>8}  for {timecode.show(length, fps):>7}  {name}")
+        for at, takes, scale in zooms:
+            print(f"           zoom to {scale:.0%} at {timecode.show(at, fps)}, taking {timecode.show(takes, fps)}")
 
 
 def _show_plan(plan):
     print(f"{plan.canvas[0]}x{plan.canvas[1]}, {plan.fps} fps, {timecode.show(plan.end, plan.fps)} long")
-    _rows([(i.track, i.start, i.duration, i.text or os.path.basename(i.path)) for i in plan.items], plan.fps)
+    _rows([(i.track, i.start, i.duration, i.text or os.path.basename(i.path),
+            [(z.start, z.duration, z.scale) for z in i.zooms]) for i in plan.items], plan.fps)
 
 
 def main(argv=None):
@@ -49,7 +52,8 @@ def main(argv=None):
         elif args.command == "show":
             found = project.read(args.project)
             print(f"canvas {found['canvas']}, {found['fps']} fps")
-            _rows([(c["track"], c["start"], c["duration"], c["name"]) for c in found["clips"].values()], found["fps"])
+            _rows([(c["track"], c["start"], c["duration"], c["name"],
+                    [z[:3] for z in c["zooms"]]) for c in found["clips"].values()], found["fps"])
             for kind, count in sorted(found["other"].items()):
                 print(f"  also {count} {kind} (not read yet)")
         else:

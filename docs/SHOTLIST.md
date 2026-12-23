@@ -15,6 +15,12 @@ Clips play one after another. Each is scaled to fit the canvas.
 - `volume 80`: a percentage, 0 to 200.
 - `mute`: no sound.
 
+## `zoom PERCENT`
+Zooms the clip above it. 100 is the clip's normal size, and it stays zoomed until another zoom or the clip's end.
+- `at T`: when it starts, counted from the start of the clip. Always needed.
+- `for T`: how long the move takes. Half a second if you don't say.
+- `on ACROSS,DOWN`: the spot to centre, as percentages from the top left. `50,50` is the middle. It stops at the picture's edge.
+
 ## `title "WORDS"`
 Takes its own turn between clips. `\n` starts a new line.
 - `for T`: how long. Always needed.

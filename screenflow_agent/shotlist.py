@@ -10,6 +10,14 @@ PLACES = {"top": 0.65, "center": 0.0, "bottom": -0.65}
 
 
 @dataclass
+class Zoom:
+    start: int  # from the start of its clip
+    duration: int
+    scale: float  # 1 is the clip's size before any zoom
+    on: tuple  # the spot to centre, from 0,0 (top left) to 1,1
+
+
+@dataclass
 class Item:
     kind: str  # clip, music or title
     start: int
@@ -25,6 +33,7 @@ class Item:
     font: str = "GillSans"
     size: float = 96.0
     place: str = "center"
+    zooms: list = field(default_factory=list)
 
     @property
     def end(self):
@@ -44,8 +53,9 @@ class Plan:
 
 VALUES = {"clip": {"from", "to", "for", "at", "volume"},
           "music": {"from", "to", "for", "at", "volume"},
-          "title": {"for", "at", "size", "font", "place"}}
-SWITCHES = {"clip": {"mute"}, "music": set(), "title": {"over"}}
+          "title": {"for", "at", "size", "font", "place"},
+          "zoom": {"at", "for", "on"}}
+SWITCHES = {"clip": {"mute"}, "music": set(), "title": {"over"}, "zoom": set()}
 
 
 def _words(kind, words):
@@ -134,6 +144,27 @@ def parse(text, folder=".", probe=mac.probe):
         if item.track == MAIN:
             now, last = item.end, item
 
+    def zoom(amount, opts):
+        clip = next((i for i in reversed(plan.items) if i.kind == "clip"), None)
+        if not clip:
+            raise Problem("a zoom goes after the clip it's for")
+        if "at" not in opts:
+            raise Problem("a zoom needs a time from the start of its clip, like: at 2:00")
+        scale = _number(amount.rstrip("%"), "zoom", 10, 1000) / 100
+        spot = opts.get("on", "50,50").split(",")
+        if len(spot) != 2:
+            raise Problem("'on' is a spot in the picture, across and down, like 30,60")
+        spot = tuple(_number(s, "'on'", 0, 100) / 100 for s in spot)
+        start = timecode.parse(opts["at"], plan.fps)
+        length = timecode.parse(opts.get("for", f"0:{plan.fps // 2:02d}"), plan.fps)
+        if not length:
+            raise Problem("a zoom can't take no time; the shortest is one frame, 0:01")
+        if start + length > clip.duration:
+            raise Problem(f"this zoom ends after its clip, which is {timecode.show(clip.duration, plan.fps)} long")
+        if clip.zooms and start < clip.zooms[-1].start + clip.zooms[-1].duration:
+            raise Problem("this zoom starts before the last one has finished")
+        clip.zooms.append(Zoom(start, length, scale, spot))
+
     for number, line in enumerate(text.splitlines(), 1):
         try:
             try:
@@ -160,14 +191,16 @@ def parse(text, folder=".", probe=mac.probe):
                     plan.canvas = (int(size[0]), int(size[1]))
             elif kind in VALUES:
                 if not rest:
-                    raise Problem(f"a {kind} needs {'its words' if kind == 'title' else 'a file'}")
+                    raise Problem(f"a {kind} needs {({'title': 'its words', 'zoom': 'a size, like 150'}.get(kind, 'a file'))}")
                 opts = _words(kind, rest[1:])
-                if kind == "title":
+                if kind == "zoom":
+                    zoom(rest[0], opts)
+                elif kind == "title":
                     title(rest[0], opts, number)
                 else:
                     media(kind, rest[0], opts, number)
             else:
-                raise Problem(f"'{kind}' isn't something a shot list knows (canvas, fps, clip, title, music)")
+                raise Problem(f"'{kind}' isn't something a shot list knows (canvas, fps, clip, zoom, title, music)")
         except Problem as err:
             raise Problem(f"line {number}: {err}")
 

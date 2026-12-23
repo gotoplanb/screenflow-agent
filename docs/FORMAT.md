@@ -25,5 +25,7 @@ Values have no names, only positions: lasting attributes in alphabetical order, 
 - A `MediaSource` is a file, shared by every clip cut from it. `type` is `file`, `screen`, `camera` or `text`.
 - A title is a `TextClip` with a `text` source of its own. `contentSizeAsString` is the text's measured size.
 
+- A zoom is a `VideoAction` on a clip: the scale and position to end on, with `startTime` counted from the clip's start and `order` from 1. `interpolation` 4 is what ScreenFlow uses by default.
+
 ## Not worked out yet
-Zooms (`VideoAction`), `Transition`, how a stereo file's channels are panned, and still pictures. For each, save a small project before and after one change and compare them.
+`Transition`, how a stereo file's channels are panned, and still pictures. For each, save a small project before and after one change and compare them.

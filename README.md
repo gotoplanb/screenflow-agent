@@ -6,6 +6,7 @@ Write a shot list in plain text, get a ScreenFlow project with the clips, cuts a
 canvas 1920x1080
 title "PARTY CRAWLER" for 2:00 size 140
 clip gameplay.mp4 from 3:00 to 8:15 mute
+zoom 150 at 2:00 on 50,40
 title "Bring a crew" over for 3:00 place bottom
 music theme.m4a volume 60
 ```
@@ -36,11 +37,12 @@ Everything a shot list can say is in [docs/SHOTLIST.md](docs/SHOTLIST.md).
 |---|---|
 | Titles and clip positions | Opened, edited and saved in ScreenFlow 10.5.2 |
 | Reading projects, comparing versions | Works on projects ScreenFlow saved |
-| Outside video and sound files | Open in the right places in ScreenFlow 10.5.2; saving is checked with Apple's Core Data, not yet in ScreenFlow |
-| Zooms, transitions, still pictures | Not yet |
+| Outside video and sound files | Open in the right places in ScreenFlow 10.5.2; edited and saved in ScreenFlow 10.5.2 |
+| Zooms | Read from a zoom made in ScreenFlow; ours not yet confirmed there |
+| Transitions, still pictures | Not yet |
 | MCP server | Planned, on top of the same code |
 
-`show` and `compare` cover clips and titles. They count things they can't read yet, such as zooms, instead of ignoring them.
+`show` and `compare` cover clips and titles. They count things they can't read yet, such as transitions, instead of ignoring them.
 
 The format isn't published. [docs/FORMAT.md](docs/FORMAT.md) has what we've worked out.
 

@@ -26,6 +26,11 @@ CLIP = dict(
     shadowColor=Obj("NSColor", NSColorSpace=2, NSRGB=b"0 0 0\0"), shadowOffset=40.0,
     shadowOpacity=0.75, speed=1.0, volume=1.0)
 
+# How a zoom differs from the clip it's on, besides where and how big.
+ACTION = dict({k: CLIP[k] for k in schema.VIDEO_ACTION if k in CLIP}, interpolation=4,
+              enableVideoMotionEffect=0, lockDurationToMotionDuration=0,
+              videoMotionEffect=ChangeableText("Spring"))
+
 SOURCE = dict(audioChannelCount=0, clutchAudioStreamID=-1, clutchVideoStreamID=-1, hasAudio=0,
               hasVideo=0, livesInPackage=0, shownInMediaLibrary=1, thumbnailInPointTimescale=0,
               thumbnailInPointValue=0, videoLongestGOPLength=0)
@@ -54,6 +59,12 @@ def _styled(text, font, size):
         "NSParagraphStyle": Obj("NSMutableParagraphStyle", NSAlignment=4,
                                 NSAllowsTighteningForTruncation=1, NSDefaultTabInterval=28.0,
                                 NSTabStops=[], NSTextLists=[])})
+
+
+def _aim(spot, size, canvas):
+    """Where a picture goes to centre a spot, without showing past its edge."""
+    over = max(size / canvas - 1, 0)
+    return min(max((0.5 - spot) * 2 * size / canvas, -over), over)
 
 
 class _Nodes:
@@ -109,6 +120,12 @@ def _nodes(plan, dest, bookmark, text_size):
             if info["width"]:
                 clip["scaleX"] = clip["scaleY"] = min(width / info["width"], height / info["height"])
             key = out.add("MediaClip", clip)
+            for n, z in enumerate(item.zooms, 1):
+                scale = clip["scaleX"] * z.scale
+                out.link(key, "actions", out.add("VideoAction", dict(
+                    ACTION, order=n, startTime=z.start, duration=z.duration, scaleX=scale, scaleY=scale,
+                    positionX=_aim(z.on[0], info["width"] * scale, width),
+                    positionY=-_aim(z.on[1], info["height"] * scale, height)), clip=[key]))
             if info["channels"]:
                 mix = out.add("AudioChannelsMix", {}, clip=[key])
                 out.link(key, "audioMix", mix)
@@ -180,12 +197,20 @@ def read(path):
             raise Problem(f"this project has a {entity} this tool can't read")
         source = named.get((related.get("source") or [None])[0], (None, None, None))[1] or {}
         text = v.get("textString")
+        zooms = []
+        for n in related.get("actions", []):
+            act = named[n][1] if named[n][0] == "VideoAction" else None
+            if act:
+                zooms.append((act["startTime"], act["duration"], round(act["scaleX"] / (v["scaleX"] or 1), 3),
+                              (round(act["positionX"], 3), round(act["positionY"], 3))))
+        zooms.sort()
         clips[key] = {
             "name": text.fields["NSString"] if text else v["prettyName"] or source.get("prettyName") or entity,
             "kind": "title" if text else source.get("type") or entity, "track": v["zorder"],
             "start": v["startTime"], "duration": v["duration"], "from": v["inPoint"],
             "scale": (v["scaleX"], v["scaleY"]), "position": (v["positionX"], v["positionY"]),
-            "volume": v["volume"], "speed": v["speed"], "mute": bool(v["muteVolume"])}
+            "volume": round(v["volume"], 4), "speed": v["speed"], "mute": bool(v["muteVolume"]),
+            "zooms": zooms}
     return {"canvas": props["canvasSize"], "fps": round(timecode.SCALE / props["frameStepDuration"]),
             "clips": clips, "other": other}
 
@@ -194,6 +219,7 @@ def compare(before, after):
     """What changed between two versions of a project, in words."""
     a, b, fps = before["clips"], after["clips"], after["fps"]
     t = lambda units: timecode.show(units, fps)
+    zoom = lambda z: f"to {z[2]:.0%} at {t(z[0])} for {t(z[1])}"
     lines = []
     for key in sorted(set(a) | set(b)):
         if key not in b:
@@ -203,7 +229,10 @@ def compare(before, after):
         else:
             for field in a[key]:
                 x, y = a[key][field], b[key][field]
-                if x != y:
+                if field == "zooms":
+                    lines += [f"{b[key]['name']}: zoom {zoom(z)} removed" for z in x if z not in y]
+                    lines += [f"{b[key]['name']}: zoom {zoom(z)} added" for z in y if z not in x]
+                elif x != y:
                     if field in ("start", "duration", "from"):
                         x, y = t(x), t(y)
                     lines.append(f"{b[key]['name']}: {field} {x} -> {y}")

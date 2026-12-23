@@ -46,7 +46,7 @@ class ShotLists(unittest.TestCase):
 
     def test_says_which_line(self):
         for text in ("clip game.mp4 to 21:00", "clip song.m4a", "music tall.mp4", 'title "x"', "clip game.mp4 frm 1:00",
-                     "clip game.mp4 from", "zoom 2", 'title "x for 1:00', 'title "x" over for 1:00', "canvas big",
+                     "clip game.mp4 from", "zoom 150 at 1:00", "wipe 2", 'title "x for 1:00', 'title "x" over for 1:00', "canvas big",
                      "clip game.mp4 to 1:00 for 1:00", "clip game.mp4 from 2:00 to 2:00", "clip game.mp4 volume loud"):
             with self.assertRaisesRegex(Problem, "^line 2: ", msg=text):
                 plan("fps 30\n" + text)
@@ -93,6 +93,17 @@ class Projects(unittest.TestCase):
                     self.assertIn(key, nodes[other][2][back[name]])
         self.assertEqual(sum(e == "MediaSource" for e, _, _ in nodes.values()), 1)
 
+    def test_zooms(self):
+        shots = "clip game.mp4 to 10:00\nzoom 200 at 2:00 for 0:15 on 0,0\nzoom 100% at 5:00\nzoom 200 at 8:00 on 50,75"
+        zooms = project.read(self.make(shots))["clips"]
+        zooms = next(iter(zooms.values()))["zooms"]
+        # Top left goes no further than the picture's edge; up is positive.
+        self.assertEqual(zooms, [(6000, 1500, 2.0, (1.0, -1.0)), (15000, 1500, 1.0, (0.0, 0.0)),
+                                 (24000, 1500, 2.0, (0.0, 1.0))])
+        for bad in ("zoom 200 at 9:29", "zoom 200", "zoom 200 at 8:10", "zoom big at 9:00", "zoom 200 at 9:00 on 5"):
+            with self.assertRaisesRegex(Problem, "^line 5: ", msg=bad):
+                plan(shots + "\n" + bad)
+
     def test_never_overwrites(self):
         path = self.make("clip game.mp4")
         before = self.contents(path)
@@ -132,7 +143,7 @@ class Projects(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir(mac.APP) and shutil.which("swiftc"), "needs ScreenFlow and swiftc")
     def test_survives_a_save(self):
         """Apple's save code, ScreenFlow's data model. Slow, but it caught a crash."""
-        path = project.build(plan('title "A" for 1:00\nclip game.mp4\ntitle "B" over for 1:00\nmusic song.m4a'),
+        path = project.build(plan('title "A" for 1:00\nclip game.mp4\nzoom 150 at 1:00\ntitle "B" over for 1:00\nmusic song.m4a'),
                              os.path.join(self.tmp.name, "saved"), bookmark=lambda p: b"mark")
         check = os.path.join(self.tmp.name, "check")
         here = os.path.dirname(os.path.abspath(__file__))
@@ -143,7 +154,7 @@ class Projects(unittest.TestCase):
     def test_slot_counts(self):
         # As counted in projects ScreenFlow 10.5.2 saved.
         for entity, slots in dict(MediaSource=33, MediaClip=58, TextClip=83, Track=4, AudioChannelsMix=3,
-                                  AudioChannelMix=6, DocumentProperties=10).items():
+                                  AudioChannelMix=6, DocumentProperties=10, VideoAction=36).items():
             self.assertEqual(len(schema.pack(entity, {})), slots, entity)
 
 
