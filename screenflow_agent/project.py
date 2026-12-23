@@ -10,14 +10,14 @@ import tempfile
 import uuid
 
 from . import Problem, archive, mac, schema, shotlist, timecode
-from .archive import Obj
+from .archive import Changeable, ChangeableText, Obj
 
 DOCUMENT = "ScreenFlowDocument.dat"
 _EPOCH = datetime.datetime(2001, 1, 1, tzinfo=datetime.timezone.utc)
 
 CLIP = dict(
     activeMediaType=6, alpha=1.0, audioAutoLevel=0, audioDucking=0, audioDuckingPercent=0.1,
-    audioEffect=0, audioEffectAmount=0.5, audioEffectName="Presence",
+    audioEffect=0, audioEffectAmount=0.5, audioEffectName=ChangeableText("Presence"),
     audioRemoveBackgroundNoiseSuppressionAmount=0.8, blobStyle=0, blurSize=4.0, brightness=1.0,
     contentsRectData="[-1 -1 1 1]", contrast=1.0, dropShadow=0, enabled=1, forceAudioToStereo=0,
     freezeFrame=0, inPoint=0, locked=0, muteVolume=0, positionX=0.0, positionY=0.0, positionZ=0.0,
@@ -35,8 +35,8 @@ _MOVE = dict(buildMode="byLine", direction="w", distance=0.5, easing="easeInOutQ
 TITLE = dict(
     backgroundColor=Obj("NSColor", NSColorSpace=1, NSRGB=b"0 0 0 0.75\0"), backgroundImageFillType=1,
     backgroundType=0, buildInAnimationDurationSeconds=0.75, buildInAnimationEnabled=0,
-    buildInAnimationName="move", buildInAnimationProperties=_MOVE,
-    buildOutAnimationDurationSeconds=0.75, buildOutAnimationEnabled=0, buildOutAnimationName="move",
+    buildInAnimationName=ChangeableText("move"), buildInAnimationProperties=_MOVE,
+    buildOutAnimationDurationSeconds=0.75, buildOutAnimationEnabled=0, buildOutAnimationName=ChangeableText("move"),
     buildOutAnimationProperties=_MOVE, cornerRound=20.0, innerMarginLeft=0.0, innerMarginTop=0.0,
     margin=25.0, useBackground=1, wrappingMode=0)
 
@@ -77,8 +77,8 @@ def _nodes(plan, dest, bookmark, text_size):
         activeRect=f"{{{{0, 0}}, {{{width}, {height}}}}}", audioMonitorActive=1,
         canvasSize=f"{{{width}, {height}}}", filePath=dest,
         frameStepDuration=timecode.frame_units(plan.fps), maximumVisibleZorder=top,
-        propertyDictionary={"snapping": True, "showWaveforms": True, "currentTransportTime": 0,
-                            "documentSaveCounter": 1, "zoom": 0.5},
+        propertyDictionary=Changeable(snapping=True, showWaveforms=True, currentTransportTime=0,
+                                      documentSaveCounter=1, zoom=0.5),
         timeScale=timecode.SCALE, volume=1.0))
     for z in range(-1, top + 1):
         out.add("Track", dict(audioEnabled=1, videoEnabled=1, zorder=z))
@@ -126,7 +126,7 @@ def _metadata(app, seconds):
     digest = hashlib.sha512(b"".join(k.encode() + hashes[k] for k in sorted(hashes))).digest()
     return {"NSStoreType": "Binary", "NSStoreUUID": str(uuid.uuid4()).upper(),
             "NSPersistenceFrameworkVersion": 1634, "NSPersistenceMaximumFrameworkVersion": 1634,
-            "NSStoreModelVersionHashes": hashes, "NSStoreModelVersionHashesVersion": 3,
+            "NSStoreModelVersionHashes": Changeable(hashes), "NSStoreModelVersionHashesVersion": 3,
             "NSStoreModelVersionHashesDigest": base64.b64encode(digest).decode(),
             "NSStoreModelVersionChecksumKey": app["checksum"], "NSStoreModelVersionIdentifiers": ["9.0"],
             "CFBundleVersion": app["build"], "CFBundleShortVersionString": app["version"],

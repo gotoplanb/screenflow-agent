@@ -1,8 +1,11 @@
 import os
+import plistlib
+import shutil
+import subprocess
 import tempfile
 import unittest
 
-from screenflow_agent import Problem, archive, project, schema, shotlist, timecode
+from screenflow_agent import Problem, archive, mac, project, schema, shotlist, timecode
 
 APP = {"version": "10.5.2", "build": "1", "checksum": "x", "hashes": {"MediaClip": b"1" * 32}}
 FILES = {"game.mp4": dict(seconds=20.0, width=1280, height=720, channels=2),
@@ -110,6 +113,32 @@ class Projects(unittest.TestCase):
             f.write(b"nope")
         with self.assertRaises(Problem):
             project.read(os.path.join(self.tmp.name, "x.screenflow"))
+
+    def test_what_screenflow_edits_is_changeable(self):
+        path = os.path.join(self.make("clip game.mp4"), project.DOCUMENT)
+        with open(path, "rb") as f:
+            data = f.read()
+        head = archive.struct.unpack(archive.HEADER, data[:64])
+        plist = plistlib.loads(data[64:64 + head[6]])
+        objects = plist["$objects"]
+        kind = lambda ref: objects[objects[ref.data]["$class"].data]["$classname"]
+        top = plist["$top"]["mapData"]
+        self.assertEqual(kind(top), "NSMutableDictionary")
+        for ref in objects[top.data]["NS.objects"]:
+            node = objects[ref.data]
+            if "NSRelatedNodes" in node:
+                self.assertEqual(kind(node["NSRelatedNodes"]), "NSMutableDictionary")
+
+    @unittest.skipUnless(os.path.isdir(mac.APP) and shutil.which("swiftc"), "needs ScreenFlow and swiftc")
+    def test_survives_a_save(self):
+        """Apple's save code, ScreenFlow's data model. Slow, but it caught a crash."""
+        path = project.build(plan('title "A" for 1:00\nclip game.mp4\ntitle "B" over for 1:00\nmusic song.m4a'),
+                             os.path.join(self.tmp.name, "saved"), bookmark=lambda p: b"mark")
+        check = os.path.join(self.tmp.name, "check")
+        here = os.path.dirname(os.path.abspath(__file__))
+        subprocess.run(["swiftc", os.path.join(here, "save_check.swift"), "-o", check], check=True, capture_output=True)
+        done = subprocess.run([check, os.path.join(path, project.DOCUMENT)], capture_output=True, text=True)
+        self.assertEqual(done.stdout.strip(), "ok", done.stderr[-1500:])
 
     def test_slot_counts(self):
         # As counted in projects ScreenFlow 10.5.2 saved.

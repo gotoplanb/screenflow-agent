@@ -12,6 +12,8 @@ Header, big-endian (`>8sIIQQQQQQ`): `CoreData`, 1, flags, metadata offset, metad
 - **Body** (`mapData`): id to `NSDictionaryMapNode`, each with an entity name, its id, a list of values, and related ids by relationship name (empty ones are left out). Relationships are stored on both sides.
 - **Metadata**: the store's id, versions, and the hash of each entity. We read the hashes from the installed app. The digest is the base64 SHA-512 of each name and hash, in name order.
 
+Some containers must be the changeable kind, because Core Data edits them in place when ScreenFlow saves. The outer `mapData` dictionary has to be an `NSMutableDictionary`: with a plain `NSDictionary` the project opens and plays, then crashes ScreenFlow on the first save. We match ScreenFlow's own types everywhere, including each `NSRelatedNodes`.
+
 ## Values
 Values have no names, only positions: lasting attributes in alphabetical order, the parent entity's first, then an empty slot for each calculated attribute and relationship. `screenflow_agent/schema.py` lists them. ScreenFlow's data model (`Scarlett.momd` in the app) has every entity's attributes, and Core Data can print it.
 

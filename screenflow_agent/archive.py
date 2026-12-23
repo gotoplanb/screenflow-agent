@@ -13,9 +13,18 @@ SUPERS = {
     "NSMutableArray": ["NSMutableArray", "NSArray", "NSObject"],
     "NSDictionary": ["NSDictionary", "NSObject"],
     "NSMutableDictionary": ["NSMutableDictionary", "NSDictionary", "NSObject"],
+    "NSMutableString": ["NSMutableString", "NSString", "NSObject"],
     "NSDictionaryMapNode": ["NSDictionaryMapNode", "NSStoreMapNode", "NSObject"],
     "NSMutableParagraphStyle": ["NSMutableParagraphStyle", "NSParagraphStyle", "NSObject"],
 }
+
+
+class Changeable(dict):
+    """A dictionary ScreenFlow edits in place when it saves. As a plain one, saving crashes it."""
+
+
+class ChangeableText(str):
+    """The same, for words."""
 
 
 class Obj:
@@ -51,6 +60,8 @@ class _Encoder:
             if self.null is None:
                 self.null = self._put({"$class": self._class("NSNull")})
             return self.null
+        if isinstance(v, ChangeableText):
+            return self._put({"NS.string": str(v), "$class": self._class("NSMutableString")})
         if isinstance(v, (bool, int, float, str, bytes)):
             key = (type(v), v)
             if key not in self.atoms:
@@ -62,7 +73,8 @@ class _Encoder:
         if isinstance(v, dict):
             return self._put({"NS.keys": [self.ref(k) for k in v],
                               "NS.objects": [self.ref(x) for x in v.values()],
-                              "$class": self._class("NSDictionary")})
+                              "$class": self._class("NSMutableDictionary" if isinstance(v, Changeable)
+                                                    else "NSDictionary")})
         if isinstance(v, Obj):
             out = {k: x if isinstance(x, (bool, int, float, bytes)) else self.ref(x)
                    for k, x in v.fields.items()}
@@ -112,11 +124,11 @@ def decode(data, name):
 
 def write_store(path, nodes, metadata):
     """nodes: {id: (entity, values, {relationship: [ids]})}"""
-    rows = {}
+    rows = Changeable()
     for key, (entity, values, related) in nodes.items():
         fields = {"NSEntityName": entity, "NSPrimaryKey64": key, "NSAttributeValues": list(values)}
         if related:
-            fields["NSRelatedNodes"] = {k: list(v) for k, v in related.items()}
+            fields["NSRelatedNodes"] = Changeable((k, list(v)) for k, v in related.items())
         rows[key] = Obj("NSDictionaryMapNode", **fields)
     body, meta = encode("mapData", rows), encode("metadata", metadata)
     head = struct.pack(HEADER, b"CoreData", 1, FLAGS, HEADER_SIZE + len(body), len(meta),
