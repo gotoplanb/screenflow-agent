@@ -1,0 +1,29 @@
+# Shot lists
+
+One thing per line. `#` starts a comment. Put quotes round anything with a space in it.
+
+Times are `seconds:frames` (`15:15`), `minutes:seconds:frames` (`1:02:10`), or seconds with an `s` (`15.5s`, moved to the nearest frame).
+
+## Settings (before the first clip)
+- `canvas 1920x1080`: the picture's size. This is the default.
+- `fps 30`: 24, 25, 30, 50 or 60. 30 is the default.
+
+## `clip FILE`
+Clips play one after another. Each is scaled to fit the canvas.
+- `from T`, `to T`: the part of the file to use. `for T` gives a length instead of `to`.
+- `at T`: start at this time in the finished video. What follows carries on from its end.
+- `volume 80`: a percentage, 0 to 200.
+- `mute`: no sound.
+
+## `title "WORDS"`
+Takes its own turn between clips. `\n` starts a new line.
+- `for T`: how long. Always needed.
+- `over`: goes on top of the clip or title before it, starting when that does.
+- `at T`: start at this time.
+- `size 96`, `font GillSans` (the font's PostScript name), `place top`, `center` or `bottom`.
+
+## `music FILE`
+Plays under everything from the start, and stops when the pictures do.
+- `from`, `to`, `for`, `at` and `volume`, as for clips.
+
+File names are relative to the shot list. Mistakes are reported with their line number, and nothing is written.

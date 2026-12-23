@@ -1,0 +1,15 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+.venv/
+.DS_Store
+# Projects and footage hold private paths and recordings
+*.screenflow
+*.screenflowf
+*.scc
+*.mp4
+*.mov
+*.m4a
+*.wav
+*.mp3

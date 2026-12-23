@@ -1,0 +1,10 @@
+# A short teaser. Times are seconds:frames, as ScreenFlow shows them.
+canvas 1920x1080
+fps 30
+
+title "PARTY CRAWLER" for 2:00 size 140
+clip gameplay.mp4 from 3:00 to 8:15 mute
+title "Play solo, or bring a crew" over for 3:00 size 72 place bottom
+clip gameplay.mp4 from 31:00 for 4:00 volume 80
+title "Coming soon" for 2:15
+music theme.m4a volume 60

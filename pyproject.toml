@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "screenflow-agent"
+version = "0.1.0"
+description = "Draft ScreenFlow projects from a plain-text shot list, then polish them by hand"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+
+[project.scripts]
+screenflow-agent = "screenflow_agent.cli:main"
+
+[tool.setuptools]
+packages = ["screenflow_agent"]
