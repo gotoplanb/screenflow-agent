@@ -5,16 +5,18 @@ import subprocess
 import tempfile
 import unittest
 
-from screenflow_agent import Problem, archive, mac, project, schema, shotlist, timecode
+from screenflow_agent import Problem, archive, mac, project, schema, shotlist, timecode, voice
 
 APP = {"version": "10.5.2", "build": "1", "checksum": "x", "hashes": {"MediaClip": b"1" * 32}}
 FILES = {"game.mp4": dict(seconds=20.0, width=1280, height=720, channels=2),
          "tall.mp4": dict(seconds=5.0, width=1080, height=1920, channels=0),
+         "line.wav": dict(seconds=1.51, width=None, height=None, channels=1),
          "song.m4a": dict(seconds=60.0, width=None, height=None, channels=1)}
 
 
 def plan(text):
-    return shotlist.parse(text, "/footage", probe=lambda p: FILES[os.path.basename(p)])
+    return shotlist.parse(text, "/footage", probe=lambda p: FILES[os.path.basename(p)],
+                          speak=lambda text, voice, folder: "/footage/line.wav")
 
 
 class Times(unittest.TestCase):
@@ -54,6 +56,42 @@ class ShotLists(unittest.TestCase):
             plan("clip game.mp4 to 5:00\nclip game.mp4 at 4:00 to 5:00")
         with self.assertRaises(Problem):
             plan("# nothing")
+
+
+class Narration(unittest.TestCase):
+    def test_a_line_starts_with_its_picture_and_waits_its_turn(self):
+        p = plan("clip tall.mp4\nsay 'One.'\nsay 'Two.'\nclip tall.mp4\nsay 'Three.'\nsay 'Four.' at 8:00")
+        voices = [i for i in p.items if i.kind == "voice"]
+        words = [i for i in p.items if i.kind == "words"]
+        self.assertEqual([i.start for i in voices], [0, 5200, 15000, 24000])
+        self.assertEqual(voices[0].duration, 4600)  # up to a whole frame
+        self.assertEqual([i.start for i in words], [i.start for i in voices])
+        # On screen a second longer, but never into the next line or past the end.
+        self.assertEqual([i.end for i in words], [5200, 5200 + 7600, 15000 + 7600, 30000])
+
+    def test_long_lines_are_broken(self):
+        words = "The great Wizard of Oz promised to send Dorothy home, if only she would melt one more Witch for him."
+        text = [i for i in plan(f'clip game.mp4\nsay "{words}"').items if i.kind == "words"][0].text
+        self.assertEqual(text.count("\n"), 1)
+        self.assertEqual(text.replace("\n", " "), words)
+
+    def test_refuses(self):
+        with self.assertRaisesRegex(Problem, "^line 2: this is still being said"):
+            plan("clip tall.mp4\nsay 'Too late.' at 4:00")
+        with self.assertRaisesRegex(Problem, "^line 3: this overlaps line 2"):
+            plan("clip tall.mp4\nsay 'One.'\nsay 'Two.' at 1:00")
+
+    @unittest.skipUnless(shutil.which("say"), "needs a Mac")
+    def test_really_speaks_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = voice.speak("Hello there.", voice.DEFAULT, folder)
+            made = os.stat(path).st_mtime_ns
+            self.assertGreater(mac.probe(path)["seconds"], 0.3)
+            self.assertEqual(voice.speak("Hello  there.", voice.DEFAULT, folder), path)
+            self.assertEqual(os.stat(path).st_mtime_ns, made)
+            with self.assertRaises(Problem):
+                voice.speak("Hello.", "missing.onnx", folder)
+            self.assertEqual(len(os.listdir(os.path.join(folder, "voice"))), 1)
 
 
 class Projects(unittest.TestCase):
@@ -143,7 +181,7 @@ class Projects(unittest.TestCase):
     @unittest.skipUnless(os.path.isdir(mac.APP) and shutil.which("swiftc"), "needs ScreenFlow and swiftc")
     def test_survives_a_save(self):
         """Apple's save code, ScreenFlow's data model. Slow, but it caught a crash."""
-        path = project.build(plan('title "A" for 1:00\nclip game.mp4\nzoom 150 at 1:00\ntitle "B" over for 1:00\nmusic song.m4a'),
+        path = project.build(plan('title "A" for 1:00\nclip game.mp4\nzoom 150 at 1:00\nsay "Hello there"\ntitle "B" over for 1:00\nmusic song.m4a'),
                              os.path.join(self.tmp.name, "saved"), bookmark=lambda p: b"mark")
         check = os.path.join(self.tmp.name, "check")
         here = os.path.dirname(os.path.abspath(__file__))

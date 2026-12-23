@@ -34,6 +34,8 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     c = commands.add_parser("check", help="read a shot list and print its timeline")
     c.add_argument("shotlist")
+    c = commands.add_parser("script", help="print the narration to read, with its times")
+    c.add_argument("shotlist")
     c = commands.add_parser("build", help="make a new ScreenFlow project from a shot list")
     c.add_argument("shotlist")
     c.add_argument("project")
@@ -49,6 +51,11 @@ def main(argv=None):
             _show_plan(plan)
             if args.command == "build":
                 print(f"Made {project.build(plan, args.project)}")
+        elif args.command == "script":
+            plan = _plan(args.shotlist)
+            for i in plan.items:
+                if i.kind == "voice":
+                    print(f"{timecode.show(i.start, plan.fps):>8}  {i.text}")
         elif args.command == "show":
             found = project.read(args.project)
             print(f"canvas {found['canvas']}, {found['fps']} fps")

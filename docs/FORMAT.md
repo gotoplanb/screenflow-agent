@@ -27,5 +27,7 @@ Values have no names, only positions: lasting attributes in alphabetical order, 
 
 - A zoom is a `VideoAction` on a clip: the scale and position to end on, with `startTime` counted from the clip's start and `order` from 1. `interpolation` 4 is what ScreenFlow uses by default.
 
+- Centred text is `NSAlignment` 2 in the archive, though AppKit calls it 1.
+
 ## Not worked out yet
 `Transition`, how a stereo file's channels are panned, and still pictures. For each, save a small project before and after one change and compare them.

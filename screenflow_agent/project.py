@@ -56,7 +56,8 @@ def _styled(text, font, size):
         "Fill": True, "FillType": 0, "Stroke": False, "NSStrokeWidth": 3,
         "NSColor": Obj("NSColor", NSColorSpace=3, NSWhite=b"1\0"),
         "NSFont": Obj("NSFont", NSName=font, NSSize=float(size), NSfFlags=16),
-        "NSParagraphStyle": Obj("NSMutableParagraphStyle", NSAlignment=4,
+        "NSParagraphStyle": Obj("NSMutableParagraphStyle", NSAlignment=2,  # centred, as archived
+                               
                                 NSAllowsTighteningForTruncation=1, NSDefaultTabInterval=28.0,
                                 NSTabStops=[], NSTextLists=[])})
 
@@ -95,13 +96,13 @@ def _nodes(plan, dest, bookmark, text_size):
         out.add("Track", dict(audioEnabled=1, videoEnabled=1, zorder=z))
     for item in plan.items:
         clip = dict(CLIP, startTime=item.start, duration=item.duration, zorder=item.track)
-        if item.kind == "title":
+        if item.kind in ("title", "words"):
             w, h = text_size(item.text, item.font, item.size)
             source = out.add("MediaSource", dict(SOURCE, contentUUID=str(uuid.uuid4()).upper(),
                                                  hasVideo=1, prettyName="Text Clip", type="text"))
             clip.update(TITLE, contentSizeAsString=f"{{{math.ceil(w)}, {math.ceil(h) + 2}}}",
                         textString=_styled(item.text, item.font, item.size),
-                        positionY=shotlist.PLACES[item.place])
+                        positionY=1 - item.place / 50)
             key = out.add("TextClip", clip)
         else:
             info = item.info
@@ -117,6 +118,8 @@ def _nodes(plan, dest, bookmark, text_size):
                     videoHeight=info["height"], videoWidth=info["width"]))
             source = sources[item.path]
             clip.update(inPoint=item.source_start, volume=item.volume, muteVolume=int(item.mute))
+            if item.kind == "voice":
+                clip["prettyName"] = f"Voice: {item.text}"
             if info["width"]:
                 clip["scaleX"] = clip["scaleY"] = min(width / info["width"], height / info["height"])
             key = out.add("MediaClip", clip)

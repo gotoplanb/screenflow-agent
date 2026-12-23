@@ -3,10 +3,11 @@ import os
 import shlex
 from dataclasses import dataclass, field
 
-from . import Problem, mac, timecode
+from . import Problem, mac, timecode, voice
 
-MUSIC, MAIN, OVER = 0, 1, 2  # tracks, bottom to top
-PLACES = {"top": 0.65, "center": 0.0, "bottom": -0.65}
+MUSIC, MAIN, OVER, VOICE, WORDS = range(5)  # tracks, bottom to top
+PLACES = {"top": 17.5, "center": 50, "bottom": 82.5}  # percent down the picture
+LOWER_THIRD = 88
 
 
 @dataclass
@@ -19,7 +20,7 @@ class Zoom:
 
 @dataclass
 class Item:
-    kind: str  # clip, music or title
+    kind: str  # clip, music, title, voice (a narrated line) or words (that line, on screen)
     start: int
     duration: int
     track: int
@@ -32,7 +33,7 @@ class Item:
     text: str = None
     font: str = "GillSans"
     size: float = 96.0
-    place: str = "center"
+    place: float = 50  # percent down the picture
     zooms: list = field(default_factory=list)
 
     @property
@@ -44,6 +45,7 @@ class Item:
 class Plan:
     canvas: tuple = (1920, 1080)
     fps: int = 30
+    voice: str = voice.DEFAULT
     items: list = field(default_factory=list)
 
     @property
@@ -54,8 +56,9 @@ class Plan:
 VALUES = {"clip": {"from", "to", "for", "at", "volume"},
           "music": {"from", "to", "for", "at", "volume"},
           "title": {"for", "at", "size", "font", "place"},
-          "zoom": {"at", "for", "on"}}
-SWITCHES = {"clip": {"mute"}, "music": set(), "title": {"over"}, "zoom": set()}
+          "zoom": {"at", "for", "on"},
+          "say": {"at", "volume", "size"}}
+SWITCHES = {"clip": {"mute"}, "music": set(), "title": {"over"}, "zoom": set(), "say": set()}
 
 
 def _words(kind, words):
@@ -86,8 +89,22 @@ def _number(text, what, low, high):
     return n
 
 
-def parse(text, folder=".", probe=mac.probe):
-    plan, now, last, open_music = Plan(), 0, None, []
+def _lines(words, size, canvas_width):
+    """Words broken into even lines that fit a lower third. About half a letter's height per letter."""
+    room = max(int(canvas_width * 0.8 / (size * 0.5)), 10)
+    count = -(-len(words) // room)
+    lines, line = [], ""
+    for word in words.split():
+        if line and len(line) + 1 + len(word) > max(len(words) / count + 4, 10):
+            lines.append(line)
+            line = word
+        else:
+            line = f"{line} {word}".strip()
+    return "\n".join(lines + [line])
+
+
+def parse(text, folder=".", probe=mac.probe, speak=voice.speak):
+    plan, now, last, open_music, said = Plan(), 0, None, [], None
 
     def media(kind, name, opts, number):
         nonlocal now, last
@@ -124,8 +141,8 @@ def parse(text, folder=".", probe=mac.probe):
             raise Problem("a title needs some words")
         if "for" not in opts:
             raise Problem("a title needs a length, like: for 2:00")
-        if opts.get("place", "center") not in PLACES:
-            raise Problem(f"place is one of {', '.join(PLACES)}")
+        place = opts.get("place", "center")
+        place = PLACES[place] if place in PLACES else _number(place, "place (top, center, bottom or percent down)", 0, 100)
         if "over" in opts and not last and "at" not in opts:
             raise Problem("'over' puts a title on the clip before it, and there isn't one")
         start = now
@@ -139,10 +156,31 @@ def parse(text, folder=".", probe=mac.probe):
         item = Item("title", start, length, OVER if "over" in opts else MAIN, number,
                     text=words.replace("\\n", "\n"), font=opts.get("font", "GillSans"),
                     size=_number(opts.get("size", "96"), "size", 4, 1000),
-                    place=opts.get("place", "center"))
+                    place=place)
         plan.items.append(item)
         if item.track == MAIN:
             now, last = item.end, item
+
+    def say(words, opts, number):
+        nonlocal said
+        words = " ".join(words.split())
+        if not words:
+            raise Problem("a line needs some words to say")
+        path = speak(words, plan.voice, folder)
+        info = probe(path)
+        unit = timecode.frame_units(plan.fps)
+        length = -(-int(info["seconds"] * timecode.SCALE) // unit) * unit
+        # With the picture it's written under, but never before the last line is done.
+        breath = plan.fps // 5 * unit
+        start = max(last.start if last else 0, said.end + breath if said else 0)
+        if "at" in opts:
+            start = timecode.parse(opts["at"], plan.fps)
+        size = _number(opts.get("size", "48"), "size", 4, 1000)
+        said = Item("voice", start, length, VOICE, number, path=path, info=info, text=words,
+                    volume=_number(opts.get("volume", "100"), "volume", 0, 200) / 100)
+        plan.items.append(said)
+        plan.items.append(Item("words", start, length, WORDS, number, size=size, place=LOWER_THIRD,
+                               text=_lines(words, size, plan.canvas[0])))
 
     def zoom(amount, opts):
         clip = next((i for i in reversed(plan.items) if i.kind == "clip"), None)
@@ -174,12 +212,14 @@ def parse(text, folder=".", probe=mac.probe):
             if not words:
                 continue
             kind, rest = words[0], words[1:]
-            if kind in ("canvas", "fps"):
+            if kind in ("canvas", "fps", "voice"):
                 if plan.items:
                     raise Problem(f"'{kind}' goes before the first clip")
                 if len(rest) != 1:
                     raise Problem(f"'{kind}' takes one value")
-                if kind == "fps":
+                if kind == "voice":
+                    plan.voice = rest[0]
+                elif kind == "fps":
                     if not rest[0].isdigit():
                         raise Problem("fps is a whole number")
                     plan.fps = int(rest[0])
@@ -191,29 +231,40 @@ def parse(text, folder=".", probe=mac.probe):
                     plan.canvas = (int(size[0]), int(size[1]))
             elif kind in VALUES:
                 if not rest:
-                    raise Problem(f"a {kind} needs {({'title': 'its words', 'zoom': 'a size, like 150'}.get(kind, 'a file'))}")
+                    raise Problem(f"a {kind} needs {({'title': 'its words', 'say': 'its words', 'zoom': 'a size, like 150'}.get(kind, 'a file'))}")
                 opts = _words(kind, rest[1:])
                 if kind == "zoom":
                     zoom(rest[0], opts)
+                elif kind == "say":
+                    say(rest[0], opts, number)
                 elif kind == "title":
                     title(rest[0], opts, number)
                 else:
                     media(kind, rest[0], opts, number)
             else:
-                raise Problem(f"'{kind}' isn't something a shot list knows (canvas, fps, clip, zoom, title, music)")
+                raise Problem(f"'{kind}' isn't something a shot list knows (canvas, fps, voice, clip, zoom, title, say, music)")
         except Problem as err:
             raise Problem(f"line {number}: {err}")
 
     if not plan.items:
         raise Problem("the shot list is empty")
     # Music with no end of its own stops when the pictures do.
-    shown = [i.end for i in plan.items if i.kind != "music"]
+    shown = [i.end for i in plan.items if i.kind in ("clip", "title")]
+    lines = [i for i in plan.items if i.kind == "voice"]
+    for i in lines:
+        if shown and i.end > max(shown):
+            raise Problem(f"line {i.line}: this is still being said at {timecode.show(i.end, plan.fps)}, but the "
+                          f"pictures stop at {timecode.show(max(shown), plan.fps)}")
+    # Words stay up a moment after the stand-in voice, for people who read slower than it does.
+    for i in (i for i in plan.items if i.kind == "words"):
+        later = [o.start for o in lines if o.start > i.start] + ([max(shown)] if shown else [])
+        i.duration = min(i.duration + plan.fps * timecode.frame_units(plan.fps), min(later, default=i.end) - i.start)
     if shown:
         for m in open_music:
             if m.start >= max(shown):
                 raise Problem(f"line {m.line}: this music starts after everything has finished")
             m.duration = min(m.duration, max(shown) - m.start)
-    for track in (MUSIC, MAIN, OVER):
+    for track in range(WORDS + 1):
         row = sorted((i for i in plan.items if i.track == track), key=lambda i: i.start)
         for a, b in zip(row, row[1:]):
             if b.start < a.end:

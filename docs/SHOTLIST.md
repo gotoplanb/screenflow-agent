@@ -8,6 +8,8 @@ Times are `seconds:frames` (`15:15`), `minutes:seconds:frames` (`1:02:10`), or s
 - `canvas 1920x1080`: the picture's size. This is the default.
 - `fps 30`: 24, 25, 30, 50 or 60. 30 is the default.
 
+- `voice NAME`: who reads the `say` lines, all of them on this Mac. A [Piper](https://github.com/OHF-Voice/piper1-gpl) voice file (`~/voices/en_US-ryan-high.onnx`), or a macOS voice (`Samantha`, the default). For Piper, have `piper` installed or put its path in `SCREENFLOW_AGENT_PIPER`.
+
 ## `clip FILE`
 Clips play one after another. Each is scaled to fit the canvas.
 - `from T`, `to T`: the part of the file to use. `for T` gives a length instead of `to`.
@@ -26,7 +28,16 @@ Takes its own turn between clips. `\n` starts a new line.
 - `for T`: how long. Always needed.
 - `over`: goes on top of the clip or title before it, starting when that does.
 - `at T`: start at this time.
-- `size 96`, `font GillSans` (the font's PostScript name), `place top`, `center` or `bottom`.
+- `size 96`, `font GillSans` (the font's PostScript name), `place top`, `center`, `bottom`, or how far down the picture as a percentage.
+
+## `say "WORDS"`
+A line of narration. It's spoken by the `voice`, and its words appear as a lower third, on a track of their own each.
+- It starts with the clip or title above it, or just after the last line if that's still being said. `at T` picks a time.
+- `volume 100` for the voice, `size 48` for the words.
+
+The voice is a stand-in. To record your own in ScreenFlow, read the lower thirds as they come up with the voice track muted, then delete that track. Keep the words as subtitles, or delete their track too. `screenflow-agent script SHOTLIST` prints the lines with their times.
+
+Spoken lines are kept in a `voice` folder beside the shot list, and only made again when the words or the voice change.
 
 ## `music FILE`
 Plays under everything from the start, and stops when the pictures do.
