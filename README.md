@@ -36,7 +36,7 @@ Everything a shot list can say is in [docs/SHOTLIST.md](docs/SHOTLIST.md).
 |---|---|
 | Titles and clip positions | Opened, edited and saved in ScreenFlow 10.5.2 |
 | Reading projects, comparing versions | Works on projects ScreenFlow saved |
-| Outside video and sound files | Written, not yet confirmed in ScreenFlow |
+| Outside video and sound files | Open in the right places in ScreenFlow 10.5.2; stereo sound not checked by ear yet |
 | Zooms, transitions, still pictures | Not yet |
 | MCP server | Planned, on top of the same code |
 
